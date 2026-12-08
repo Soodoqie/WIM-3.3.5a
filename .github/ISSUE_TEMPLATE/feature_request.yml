@@ -1,0 +1,33 @@
+name: Предложение / Feature Request
+description: Предложить улучшение интерфейса, совместимость с ElvUI/аддонами или правку локализации
+title: "[Feature]: "
+labels: ["enhancement", "3.3.5a"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Категория
+      options:
+        - Интерфейс / Modern UI
+        - Совместимость с ElvUI или другими аддонами
+        - Локализация (ruRU)
+        - Функционал (W2W, история, фильтры, фокус Enter)
+        - Другое
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Суть предложения
+      description: Опишите желаемую функцию или улучшение.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Примеры / скриншоты (необязательно)
+      description: Если есть референсы из Retail WIM или других аддонов, приложите их сюда.
+    validations:
+      required: false

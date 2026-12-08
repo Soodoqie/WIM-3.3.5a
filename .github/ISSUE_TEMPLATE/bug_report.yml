@@ -1,0 +1,73 @@
+name: Баг-репорт / Bug Report
+description: Сообщить об ошибке, визуальном дефекте или Lua-ошибке в WIM 3.3.5a
+title: "[Bug]: "
+labels: ["bug", "3.3.5a"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за отчёт! Заполните поля ниже - при переходе из настроек WIM версия клиента и аддона подставляются автоматически.
+        Для быстрой связи также доступен Telegram: [t.me/sodooqie](https://t.me/sodooqie).
+
+  - type: input
+    id: wim-version
+    attributes:
+      label: Версия WIM / WIM Version
+      placeholder: "3.20.1-335a"
+    validations:
+      required: true
+
+  - type: input
+    id: game-version
+    attributes:
+      label: Версия клиента / Game Version
+      placeholder: "WotLK 3.3.5a (30300)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: server
+    attributes:
+      label: Сервер / Клиент
+      options:
+        - WoW Prime / WoW Circle 3.3.5a
+        - Warmane 3.3.5a
+        - Sirus 3.3.5a
+        - Другой сервер 3.3.5a
+    validations:
+      required: true
+
+  - type: dropdown
+    id: skin-ui
+    attributes:
+      label: Оформление WIM и UI-сборка
+      multiple: true
+      options:
+        - WIM Modern
+        - WIM Modern - Compact
+        - WIM Classic
+        - ElvUI / ElvUI_AddOnSkins
+        - Стандартный интерфейс Blizzard
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Описание проблемы и шаги воспроизведения
+      description: Что произошло, что ожидалось и как воспроизвести ошибку?
+      placeholder: |
+        1. Открыл окно шёпота...
+        2. Нажал...
+        3. Произошло...
+    validations:
+      required: true
+
+  - type: textarea
+    id: lua-errors
+    attributes:
+      label: Лог Lua-ошибок (BugSack / Swatter) и скриншоты
+      description: Вставьте текст ошибки из BugSack (если есть) и приложите скриншоты для визуальных багов.
+      render: text
+    validations:
+      required: false

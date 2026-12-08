@@ -1,0 +1,20 @@
+# Changelog
+
+## v3.20.1-335a (2026-12-08)
+
+### WoW 3.3.5a Port & Compatibility
+- Full backport of WIM 3.20.1 to WoW 3.3.5a (`Interface: 30300`, Lua 5.1) with Battle.net/BattleTag hooks removed and all Retail PNG assets converted to 32-bit TGA.
+- Zero-taint `hooksecurefunc` integration (`SendChatMessage`, `ChatFrame_OpenChat`, `FCF_Tab_OnClick`) safe for `/cast` macros and combat.
+- Dedicated `Compat335` layer bypassing partial custom-client `NineSliceUtil` implementations.
+- ElvUI & `ElvUI_AddOnSkins` compatibility guards (`LeftChatPanel`/`RightChatPanel` Enter-focus hooks, Modern backdrop overlay protection, LDB DataText, square minimap support).
+
+### Retail Modern UI Polish
+- Pixel-accurate portrait layering (`chrome` -> `portraitHost` -> `borderHost` -> `backdropHost`) and bright-gold rim centering for both `WIM Modern` (`59x59` at `25.0, -22.0`) and `WIM Modern - Compact` (`37.5x37.5` at `13.25, -17.25`), plus centered `blank` speech bubble icon.
+- Native Retail Modern Metal `WIM3_OptionsFrame` (`WIMModernSkinStandardFrame`, `RedButton-Exit2x`, `DIALOG` + `SetToplevel(true)` Z-order fix), custom dark 3-slice dropdowns with octagonal `dropdown_menu_bg.tga` popups, dark chamfered buttons, gold-checked checkboxes, and gold-filled sliders.
+- Shared 9-slice chamfered dark input capsule across Message Windows, Options search, History Viewer search, and Filter Editor.
+- Retail minimalist in-well scrollbar (12x10 chevrons + live thumb) and opaque backing on the minimap conversation menu.
+
+### W2W Typing & Localization
+- Embedded bidirectional W2W typing indicator supporting both WIM 3.3.7 Protocol v1 (`!TYPING:1`/`0`, `!SERVICES:Typing`) and Protocol v2 (`!3:`/`!4:`), with glowing green W2W status orb, `"<Name> печатает..."` strip, `/wim w2wtest`, and `/wim w2wdebug`.
+- Complete `ruRU` linguistic review (700 keys, 0 missing, 0 duplicates, fixed Latin `c` in `Рыцарь смерти`, proper pluralization, natural WoW ruRU terminology, UTF-8 safe truncation, Cyrillic font preview).
+- Added Port Info & Feedback card in WIM Options with copyable GitHub Bug Report, Telegram (`@sodooqie`), and GitHub Releases links.

@@ -1,0 +1,28 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/..\FrameXML\UI.xsd">
+
+    <Script file="Migrate.lua" />
+    <Script file="SlashHandler.lua" />
+
+	<Include file="Utilities\Includes.xml" />
+
+	<Script file="DebugTrace.lua" />
+    <Script file="ContextMenu.lua" />
+    <Script file="Constants.lua" />
+    <Script file="StateHandler.lua" />
+    <Script file="Animations.lua" />
+    <Script file="WindowHandler.lua" />
+    <Script file="Skinner.lua" />
+    <Script file="TabHandler.lua" />
+    <Script file="Hooks.lua" />
+	<!-- The following are left commented out posterity, currently is not being used. -->
+    <!-- <Script file="Stewmat.lua" /> -->
+    <!-- <Script file="Compression.lua" /> -->
+    <!-- <Script file="OpCodes.lua" /> -->
+    <Script file="Clear.lua" />
+    <Script file="EditMode.lua" />
+	<Script file="Dialog.lua" />
+
+    <Script file="Options\Options.lua" />
+    <Script file="Options\ClassicSettings335.lua" />
+    <Script file="Options\ModernOptions.lua" />
+</Ui>
