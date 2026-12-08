@@ -962,6 +962,9 @@ local function MessageWindow_Frame_OnHide(self)
 		self.isMoving = false;
                 self.moveLastX, self.moveLastY = nil, nil;
         end
+        if ( self.animators and self.animators.fade and self.animators.fade:IsPlaying() ) then
+                self.animators.fade:Stop();
+        end
         self:ResetAnimation();
         if(self.type == "demo" and self.demoSave) then
                 -- save window placement settings.
@@ -1052,15 +1055,17 @@ local function MessageWindow_Frame_OnUpdate(self, elapsed)
 				self:Hide_Normal();
 			else
 				local prct = animate.elapsed / animate.time;
-				local scale = (db.winSize.scale / 100) * (1 - prct);
+				local baseScale = (db and db.winSize and db.winSize.scale or 100) / 100;
+				local scale = baseScale * (1 - prct);
 				scale = scale > animate.scaleLimit and scale or animate.scaleLimit;
 				self:SetScale(scale);
-				if (animate.to and animate.to.GetEffectiveScale) then
-					local to = animate.to;
+				local to = animate.to;
+				local toL = to and to.GetLeft and to:GetLeft();
+				local toT = to and to.GetTop and to:GetTop();
+				if (to and to.GetEffectiveScale and toL and toT and animate.initLeft and animate.initTop) then
 					local es, ts = self:GetEffectiveScale(), to:GetEffectiveScale();
-					es, ts = es > 0 and es or .01, ts > 0 and ts or .01;
-					local x1, y1, x2, y2 = animate.initLeft * es, animate.initTop * es, to:GetLeft() * ts, to:GetTop() *
-					ts;
+					es, ts = (es and es > 0) and es or .01, (ts and ts > 0) and ts or .01;
+					local x1, y1, x2, y2 = animate.initLeft * es, animate.initTop * es, toL * ts, toT * ts;
 					local rise, run = ((y2 - y1) >= 0) and (y2 - y1) or 0, ((x2 - x1) >= 0) and (x2 - x1) or 0;
 					self:ClearAllPoints();
 					self:SetPoint("TOPLEFT", WindowParent, "BOTTOMLEFT", (x1 + run * prct) / es, (y1 + rise * prct) / es);
@@ -1632,6 +1637,11 @@ local function instantiateWindow(obj)
 		if(self.tabStrip) then
 			-- if(not EditBoxInFocus) then
 				ShowContainer();
+				self:ResetAnimation();
+				if (self.widgets.chat_display:GetParent() ~= self) then
+					self.widgets.chat_display:SetParent(self);
+				end
+				self.widgets.chat_display:Show();
 				self.tabStrip:JumpToTab(self);
 				if(not InCombatLockdown() and not getVisibleChatFrameEditBox() and (rules.autofocus or forceFocus)) then
 					self.widgets.msg_box:SetFocus();
@@ -1640,6 +1650,13 @@ local function instantiateWindow(obj)
 		else
 			ShowContainer();
 			self:ResetAnimation();
+			if (self.widgets.chat_display:GetParent() ~= self) then
+				self.widgets.chat_display:SetParent(self);
+			end
+			self.widgets.chat_display:Show();
+			if ((self:GetScale() or 0) < 0.1) then
+				self:SetScale_Orig((db.winSize.scale or 100) / 100);
+			end
 			self:Show();
 			if(not InCombatLockdown() and ((not getVisibleChatFrameEditBox() and not EditBoxInFocus and rules.autofocus) or forceFocus)) then
 				self.widgets.msg_box:SetFocus();
@@ -1657,11 +1674,26 @@ local function instantiateWindow(obj)
 	else
 		-- execute pop rules.
 		if((rules.onSend and msgDirection == "out") or (rules.onReceive and msgDirection == "in")) then
+			if (not InCombatLockdown()) then
+				if (WindowParent.animUp) then
+					ShowContainer(false);
+				elseif (not WindowParent:IsShown()) then
+					WindowParent:ClearAllPoints();
+					WindowParent:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", 0, 0);
+					WindowParent:SetWidth(_G.UIParent:GetWidth());
+					WindowParent:SetHeight(_G.UIParent:GetHeight());
+					WindowParent:Show();
+				end
+			end
 			if (msgDirection == "out") then
 				markActiveWimWindow(self);
 			end
 			if(self.tabStrip) then
 				self:ResetAnimation();
+				if (self.widgets.chat_display:GetParent() ~= self) then
+					self.widgets.chat_display:SetParent(self);
+				end
+				self.widgets.chat_display:Show();
 
 				local infocus = EditBoxInFocus and EditBoxInFocus:GetParent().tabStrip;
 
@@ -1671,6 +1703,13 @@ local function instantiateWindow(obj)
 				end
 			else
 				self:ResetAnimation();
+				if (self.widgets.chat_display:GetParent() ~= self) then
+					self.widgets.chat_display:SetParent(self);
+				end
+				self.widgets.chat_display:Show();
+				if ((self:GetScale() or 0) < 0.1) then
+					self:SetScale_Orig((db.winSize.scale or 100) / 100);
+				end
 				self:Show();
 				setWindowAsFadedIn(self);
 			end
@@ -1812,7 +1851,13 @@ local function instantiateWindow(obj)
 			self:ResetAnimation();
 		else
 
-			if(not db.winAnimation) then
+			local to = MinimapIcon or nil;
+			local canAnimate = db.winAnimation
+				and self:GetLeft() and self:GetTop()
+				and to and to.IsVisible and to:IsVisible()
+				and to.GetLeft and to:GetLeft() and to:GetTop()
+				and to.GetEffectiveScale;
+			if(not canAnimate) then
 				self:Hide_Normal();
 				self:ResetAnimation();
 			else
@@ -1822,9 +1867,9 @@ local function instantiateWindow(obj)
 				obj:SetClampedToScreen(false);
 				a.initLeft = self:SafeGetLeft();
 				a.initTop = self:SafeGetTop();
-				a.to = MinimapIcon or nil;
+				a.to = to;
 				a.elapsed, a.time = 0, .5;
-							a.scaleLimit = .001 -- _G.math.max(_G.math.ceil((100-_G.UIParent:GetScale()*100)/2)/100 + .04, .01);
+				a.scaleLimit = .001;
 				a.mode = "HIDE"; -- this starts the animation
 				dPrint("Animation Started: "..self:GetName());
 			end
@@ -1833,11 +1878,13 @@ local function instantiateWindow(obj)
     obj.ResetAnimation = function(self)
 	if(self.animation.mode) then
 		self:SetClampedToScreen(not WindowParent.animUp and db.clampToScreen);
-		self:SetScale_Orig(db.winSize.scale/100);
-                self:ClearAllPoints();
-		self:SetPoint("TOPLEFT", WindowParent, "BOTTOMLEFT", self.animation.initLeft, self.animation.initTop - WindowParent:GetBottom());
-                self.widgets.chat_display:Show();
-                self.widgets.chat_display:SetParent(self);
+		self:SetScale_Orig((db.winSize.scale or 100)/100);
+		if (self.animation.initLeft and self.animation.initTop) then
+			self:ClearAllPoints();
+			self:SetPoint("TOPLEFT", WindowParent, "BOTTOMLEFT", self.animation.initLeft, self.animation.initTop);
+		end
+		self.widgets.chat_display:SetParent(self);
+		self.widgets.chat_display:Show();
 		dPrint("Animation Reset: "..self:GetName());
 	end
 	for key, _ in pairs(self.animation) do
@@ -1845,16 +1892,16 @@ local function instantiateWindow(obj)
 	end
     end
     obj.SafeGetLeft = function(self)
-                return self:GetLeft() - WindowParent:GetLeft();
+                return (self:GetLeft() or 0) - (WindowParent:GetLeft() or 0);
     end
     obj.SafeGetRight = function(self)
-                return self:GetRight() - WindowParent:GetLeft();
+                return (self:GetRight() or 0) - (WindowParent:GetLeft() or 0);
     end
     obj.SafeGetTop = function(self)
-                return self:GetTop() - WindowParent:GetBottom();
+                return (self:GetTop() or 0) - (WindowParent:GetBottom() or 0);
     end
     obj.SafeGetBottom = function(self)
-                return self:GetBottom() - WindowParent:GetBottom();
+                return (self:GetBottom() or 0) - (WindowParent:GetBottom() or 0);
     end
 
 	obj.close = function (self)
@@ -2311,9 +2358,11 @@ local function WindowParent_AnimFinished(self)
         if(self.animUp) then
                 self:Hide();
         else
+                self:ClearAllPoints();
                 self:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", 0, 0);
                 self:SetWidth(_G.UIParent:GetWidth());
                 self:SetHeight(_G.UIParent:GetHeight());
+                self:Show();
         end
         for i=1, #WindowSoupBowl.windows do
 		local win = WindowSoupBowl.windows[i].obj;
@@ -2326,6 +2375,13 @@ end
 
 function ShowContainer(animate)
                 if(not WindowParent.animUp) then
+                                if (not WindowParent:IsShown()) then
+                                                WindowParent:ClearAllPoints();
+                                                WindowParent:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", 0, 0);
+                                                WindowParent:SetWidth(_G.UIParent:GetWidth());
+                                                WindowParent:SetHeight(_G.UIParent:GetHeight());
+                                                WindowParent:Show();
+                                end
                                 return;
                 end
                 WindowParent:Show();
@@ -2337,18 +2393,11 @@ function ShowContainer(animate)
                 end
                 WindowParent.animFinished = false;
                 WindowParent.inSequence = true;
-                --[[for i=1, #WindowSoupBowl.windows do
-                                local win = WindowSoupBowl.windows[i].obj;
-                                win:SetClampedToScreen(false);
-                                local left, top = win:SafeGetLeft(), win:SafeGetTop()*win:GetScale();
-                                win:ClearAllPoints();
-                                win:SetPoint("TOPLEFT", WindowParent, "BOTTOMLEFT", left, top);
-                                win:SetClampedToScreen(false);
-                end]]
                 if(animate) then
                                 WIM.SetUpAnimation(WindowParent, WindowParentAnimTable, WindowParent_AnimFinished, true);
                 else
-                                WindowParent:SetPoint(WindowParent_AnimPos(WindowParent, 100));
+                                WindowParent:ClearAllPoints();
+                                WindowParent:SetPoint(WindowParent_AnimPos(WindowParent, 0));
                                 WindowParent_AnimFinished(WindowParent);
                 end
                 WIM.CallModuleFunction("OnContainerShow");
@@ -2367,17 +2416,21 @@ function HideContainer(animate)
                 WindowParent.animFinished = false;
                 WindowParent.inSequence = true;
                 for i=1, #WindowSoupBowl.windows do
-                                local win = WindowSoupBowl.windows[i].obj;
-                                win:SetClampedToScreen(false);
-                                local left, top = win:SafeGetLeft(), win:SafeGetTop();
-                                win:ClearAllPoints();
-                                win:SetPoint("TOPLEFT", WindowParent, "BOTTOMLEFT", left, top);
-                                win:SetClampedToScreen(false);
+                                local entry = WindowSoupBowl.windows[i];
+                                local win = entry and entry.obj;
+                                if (win and entry.inUse and win:IsShown() and win:GetLeft() and win:GetTop()) then
+                                                win:SetClampedToScreen(false);
+                                                local left, top = win:SafeGetLeft(), win:SafeGetTop();
+                                                win:ClearAllPoints();
+                                                win:SetPoint("TOPLEFT", WindowParent, "BOTTOMLEFT", left, top);
+                                                win:SetClampedToScreen(false);
+                                end
                 end
                 if(animate) then
                                 WIM.SetUpAnimation(WindowParent, WindowParentAnimTable, WindowParent_AnimFinished, false);
                 else
-                                WindowParent:SetPoint(WindowParent_AnimPos(WindowParent, 0));
+                                WindowParent:ClearAllPoints();
+                                WindowParent:SetPoint(WindowParent_AnimPos(WindowParent, 1));
                                 WindowParent_AnimFinished(WindowParent);
                 end
                 WIM.CallModuleFunction("OnContainerHide");

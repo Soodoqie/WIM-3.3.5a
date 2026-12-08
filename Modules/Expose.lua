@@ -52,7 +52,14 @@ function Expose:VARIABLES_LOADED()
 end
 
 function Expose:OnStateChange(state, combatFlag)
-    --if(1) then return; end -- not ready for release.
+    if(not combatFlag) then
+        isWaiting = false;
+        if(inCombat or (WindowParent and WindowParent.animUp)) then
+            inCombat = false;
+            ShowContainer(db and db.winAnimation);
+        end
+        return;
+    end
     if(db and db.expose and db.expose.combat) then
         if(db.expose.groupOnly) then
             -- check if in group, if not, return.
@@ -60,22 +67,16 @@ function Expose:OnStateChange(state, combatFlag)
                 return;
             end
         end
-	isWaiting = false;
-        if(combatFlag) then
-            --entered combat
-	    if(db.expose.protect) then
-		if(EditBoxInFocus and EditBoxInFocus:GetText() ~= "") then
-		    isWaiting = true;
-		    return;
-		end
-	    end
-            HideContainer(db and db.winAnimation);
-            inCombat = true;
- --           DisplayTutorial(L["Expose"].."?!", L["Your conversations have been hidden in order to clear your screen while in combat. To disable this feature type"].." |cff69ccf0/wim|r");
-        elseif(inCombat) then
-            --left combat
-            ShowContainer(db and db.winAnimation);
+        isWaiting = false;
+        -- entered combat
+        if(db.expose.protect) then
+            if(EditBoxInFocus and EditBoxInFocus:GetText() ~= "") then
+                isWaiting = true;
+                return;
+            end
         end
+        inCombat = true;
+        HideContainer(db and db.winAnimation);
     end
 end
 
