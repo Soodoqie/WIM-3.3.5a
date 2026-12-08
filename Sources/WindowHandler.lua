@@ -1583,7 +1583,7 @@ local function instantiateWindow(obj)
 					        local numResults = utils.compat.GetNumWhoResults();
 					        for i = 1, numResults do
 					            local info = utils.compat.GetWhoInfo(i);
-					            if( info and info.fullName == self.thUser ) then
+					            if( info and info.fullName and self.thUser and string.lower(info.fullName) == string.lower(self.thUser) ) then
 									self.WCallback({
 										Name = info.fullName or "",
 										Online = true,
@@ -1607,12 +1607,14 @@ local function instantiateWindow(obj)
 					    end
 					end
 					utils.compat.SetWhoToUI(true);
-					local wFrame = CreateFrame("Frame");
+					local wFrame = self._wimWhoFrame or CreateFrame("Frame");
+					self._wimWhoFrame = wFrame;
 					wFrame:RegisterEvent("WHO_LIST_UPDATE");
 				    wFrame:SetScript("OnEvent", eventHandlerWho);
 				    wFrame.thUser = self.theUser;
 				    wFrame.WCallback = self.WhoCallback;
-				    utils.compat.SendWho("n-"..self.theUser);
+				    local whoQuery = string.find(self.theUser, "%s") and ('n-"'..self.theUser..'"') or ("n-"..self.theUser);
+				    utils.compat.SendWho(whoQuery);
 				end
         end
     end
