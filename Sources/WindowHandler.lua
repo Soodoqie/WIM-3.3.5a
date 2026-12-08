@@ -241,6 +241,9 @@ local function blurWimEditBox()
 			editBox:Hide();
 			editBox:Show();
 		end
+		if (EditBoxInFocus == editBox and (not editBox.HasFocus or not editBox:HasFocus())) then
+			EditBoxInFocus = nil;
+		end
 	end
 end
 
@@ -253,11 +256,15 @@ local function fadeOutVisibleWindows()
 		local entry = WindowSoupBowl.windows[i];
 		local win = entry and entry.inUse and entry.obj;
 		if (win and win ~= DemoWindow and win:IsVisible()) then
+			win.isOnHyperLink = false;
 			win.delayFade = false;
 			win.delayFadeElapsed = 0;
-			if (win.fadedIn or (win:GetAlpha() or 1) > targetAlpha + 0.01) then
+			local alreadyFadingOut = win._wimFade and _G.math.abs((win._wimFade.to or 1) - targetAlpha) < 0.005;
+			if (win.fadedIn or (not alreadyFadingOut and (win:GetAlpha() or 1) > targetAlpha + 0.01)) then
 				win.fadedIn = false;
 				win:fadeOut();
+			else
+				win.fadedIn = false;
 			end
 		end
 	end
@@ -756,88 +763,56 @@ local function getParentMessageWindow(obj)
 end
 
 local function animateFade(obj, directionIn, force)
-        local fadeAnimator = obj.animators.fade
+        local fadeAnimator = obj.animators and obj.animators.fade
         local to = directionIn and 1 or ((db.winFadeAmount or 50) / 100)
-        local from = obj:GetAlpha() or 1
+        if (to < 0) then to = 0; elseif (to > 1) then to = 1; end
+
+        -- WoW 3.3.5a AnimationGroup Alpha animations lack SetToFinalAlpha and snap
+        -- back to the frame's pre-animation alpha upon completion. Drive smooth
+        -- fade via OnUpdate directly on obj:SetAlpha so the final alpha always sticks.
+        if (fadeAnimator and fadeAnimator.IsPlaying and fadeAnimator:IsPlaying()) then
+                fadeAnimator:Stop()
+        end
+        if (fadeAnimator and fadeAnimator.animation) then
+                fadeAnimator.animation.fadingDiretionIn = directionIn
+        end
 
         if force then
-                if fadeAnimator:IsPlaying() then
-                        fadeAnimator:Stop()
-                end
-                fadeAnimator._from = to
-                fadeAnimator._to = to
+                obj._wimFade = nil
+                obj._wimFadeTarget = to
                 obj:SetAlpha(to)
-                fadeAnimator.animation.fadingDiretionIn = directionIn
                 return
         end
 
-        if (not fadeAnimator._wimOnFinishedSet) then
-                fadeAnimator._wimOnFinishedSet = true
-                fadeAnimator:SetScript("OnFinished", function (animGroup)
-                        if (animGroup._to ~= nil) then
-                                obj:SetAlpha(animGroup._to)
-                        end
-                end)
+        local from = obj:GetAlpha() or 1
+        if (_G.math.abs(to - from) < 0.005) then
+                obj._wimFade = nil
+                obj._wimFadeTarget = to
+                obj:SetAlpha(to)
+                return
         end
 
-        if fadeAnimator.animation.SetFromAlpha then
-                if fadeAnimator:IsPlaying() then
-                        local progress = (fadeAnimator.GetProgress and fadeAnimator:GetProgress())
-                                or (fadeAnimator.animation.GetProgress and fadeAnimator.animation:GetProgress())
-                                or 0
-                        local prevFrom = fadeAnimator._from or from
-                        local prevTo = fadeAnimator._to or to
-                        from = prevFrom + (prevTo - prevFrom) * progress
-                        fadeAnimator:Stop()
-                        obj:SetAlpha(from)
+        local duration = FadeProps.interval or 0.25
+        local fullSpan = _G.math.abs(1 - ((db.winFadeAmount or 50) / 100))
+        if (fullSpan > 0.01) then
+                local ratio = _G.math.abs(to - from) / fullSpan
+                if (ratio < 1) then
+                        duration = _G.math.max(0.05, duration * ratio)
                 end
-                if (_G.math.abs(to - from) < 0.005) then
-                        fadeAnimator._from = to
-                        fadeAnimator._to = to
-                        obj:SetAlpha(to)
-                        fadeAnimator.animation.fadingDiretionIn = directionIn
-                        return
-                end
-                fadeAnimator._from = from
-                fadeAnimator._to = to
-                fadeAnimator.animation:SetDuration(FadeProps.interval)
-                fadeAnimator.animation:SetFromAlpha(from)
-                fadeAnimator.animation:SetToAlpha(to)
-                fadeAnimator:Play()
-        else
-                -- WoW 3.3.5a Alpha animation uses relative SetChange(delta)
-                if fadeAnimator:IsPlaying() then
-                        local progress = (fadeAnimator.GetProgress and fadeAnimator:GetProgress())
-                                or (fadeAnimator.animation.GetProgress and fadeAnimator.animation:GetProgress())
-                                or 0
-                        local prevFrom = fadeAnimator._from or from
-                        local prevTo = fadeAnimator._to or to
-                        from = prevFrom + (prevTo - prevFrom) * progress
-                        fadeAnimator:Stop()
-                        obj:SetAlpha(from)
-                else
-                        from = obj:GetAlpha() or 1
-                end
-                if (_G.math.abs(to - from) < 0.005) then
-                        fadeAnimator._from = to
-                        fadeAnimator._to = to
-                        obj:SetAlpha(to)
-                        fadeAnimator.animation.fadingDiretionIn = directionIn
-                        return
-                end
-                fadeAnimator._from = from
-                fadeAnimator._to = to
-                fadeAnimator.animation:SetDuration(FadeProps.interval)
-                fadeAnimator.animation:SetChange(to - from)
-                fadeAnimator:Play()
         end
 
-        fadeAnimator.animation.fadingDiretionIn = directionIn
+        obj._wimFadeTarget = to
+        obj._wimFade = {
+                from = from,
+                to = to,
+                elapsed = 0,
+                duration = duration,
+        }
 end
 
 local function setWindowAsFadedIn(obj)
 	if(WIM.db.winFade) then
-		if (not obj.fadedIn or (obj:GetAlpha() or 1) < 0.99) then
+		if (not obj.fadedIn or (obj:GetAlpha() or 1) < 0.99 or (obj._wimFade and obj._wimFade.to < 0.99)) then
 			obj:fadeIn();
 		end
 		obj.delayFadeElapsed = 0;
@@ -965,6 +940,9 @@ local function MessageWindow_Frame_OnHide(self)
         if ( self.animators and self.animators.fade and self.animators.fade:IsPlaying() ) then
                 self.animators.fade:Stop();
         end
+        self._wimFade = nil;
+        self._wimFadeTarget = nil;
+        self.isOnHyperLink = false;
         self:ResetAnimation();
         if(self.type == "demo" and self.demoSave) then
                 -- save window placement settings.
@@ -1073,6 +1051,20 @@ local function MessageWindow_Frame_OnUpdate(self, elapsed)
 			end
 		end
 	else
+		-- smooth OnUpdate alpha interpolation
+		if (self._wimFade) then
+			local fade = self._wimFade;
+			fade.elapsed = fade.elapsed + elapsed;
+			local t = (fade.duration and fade.duration > 0) and (fade.elapsed / fade.duration) or 1;
+			if (t >= 1) then
+				self:SetAlpha(fade.to);
+				self._wimFade = nil;
+			else
+				local eased = 1 - (1 - t) * (1 - t);
+				self:SetAlpha(fade.from + (fade.to - fade.from) * eased);
+			end
+		end
+
 		-- fading segment
 		if (db.winFade and self ~= DemoWindow) then
 			self.fadeElapsed = (self.fadeElapsed or 0) + elapsed;
@@ -1087,6 +1079,12 @@ local function MessageWindow_Frame_OnUpdate(self, elapsed)
 					or getParentMessageWindow(focus) == self
 					or (focus.tabStrip and focus.tabStrip.selected and focus.tabStrip.selected.obj == self)
 				);
+				if (self.isOnHyperLink and not isHovered and not (self.widgets.chat_display and self.widgets.chat_display.IsMouseOver and self.widgets.chat_display:IsMouseOver())) then
+					self.isOnHyperLink = false;
+				end
+				if (EditBoxInFocus and EditBoxInFocus.HasFocus and not EditBoxInFocus:HasFocus()) then
+					EditBoxInFocus = nil;
+				end
 				local isActive = isHovered
 					or self.isOnHyperLink
 					or (self == helperFrame.attachedTo)
@@ -1095,7 +1093,7 @@ local function MessageWindow_Frame_OnUpdate(self, elapsed)
 					or (EditBoxInFocus and EditBoxInFocus.parentWindow == self);
 
 				if (isActive) then
-					if (not self.fadedIn or self.delayFade) then
+					if (not self.fadedIn or self.delayFade or (not self._wimFade and (self:GetAlpha() or 1) < 0.99)) then
 						self:fadeIn();
 						self.fadedIn = true;
 						self.delayFade = false;
@@ -1113,6 +1111,11 @@ local function MessageWindow_Frame_OnUpdate(self, elapsed)
 					else
 						self.fadedIn = false;
 						self.delayFadeElapsed = 0;
+						self:fadeOut();
+					end
+				elseif (not self._wimFade) then
+					local targetAlpha = (db.winFadeAmount or 50) / 100;
+					if (_G.math.abs((self:GetAlpha() or 1) - targetAlpha) > 0.01) then
 						self:fadeOut();
 					end
 				end
@@ -1970,6 +1973,9 @@ local function loadWindowDefaults(obj)
 	obj.isNew = true;
 
 	obj:SetScale(1);
+	obj._wimFade = nil;
+	obj._wimFadeTarget = 1;
+	obj.isOnHyperLink = false;
 	obj:SetAlpha(1);
 
 	obj.widgets.Backdrop:SetAlpha(1);
@@ -2561,6 +2567,7 @@ RegisterWidgetTrigger("chat_display", "whisper,chat,w2w,demo", "OnMouseDown", fu
 RegisterWidgetTrigger("chat_display", "whisper,chat,w2w,demo", "OnMouseUp", function(self)
                 MessageWindow_MovementControler_OnDragStop(self);
                 if(self.parentWindow ~= DemoWindow) then
+                        self.parentWindow.isOnHyperLink = false;
                         self:Hide();
                         self:Show();
                 end
