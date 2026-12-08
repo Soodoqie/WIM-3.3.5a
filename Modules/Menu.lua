@@ -739,19 +739,51 @@ local function createButton(parent)
     return button;
 end
 
--- launcher hints in the footer: what it does on the left in white, matching the names
--- above, and the mouse click that does it on the right in blue, with the row controls.
+-- launcher hints in the footer: clickable action rows on the left in white,
+-- with their mouse shortcut shown on the right in blue.
 local HINT_ACTION_COLOR = {1, 1, 1};
+local HINT_ACTION_HOVER = {1, 0.88, 0.35};
 local HINT_CLICK_COLOR = {0.25, 0.65, 1};
+local HINT_CLICK_HOVER = {0.45, 0.82, 1};
+local FOOTER_GAP = 10;
 
--- The hint lines. Right-click and Shift + Right-Click swap when "Right-Click Opens
--- Unread" is on.
+local function openToolsFromMenu()
+    local anchor = (WIM.MinimapIcon and WIM.MinimapIcon:IsShown()) and "WIM3MinimapButton" or "cursor";
+    PopContextMenu("MENU_MINIMAP", anchor);
+end
+
+local function openUnreadFromMenu()
+    if (WIM.Menu) then WIM.Menu:Hide(); end
+    utils.compat.PlaySound(856);
+    ShowAllUnreadWindows();
+end
+
+local function openOptionsFromMenu()
+    if (WIM.Menu) then WIM.Menu:Hide(); end
+    utils.compat.PlaySound(856);
+    ShowOptions();
+end
+
+-- The footer rows. Right-click and Shift + Right-Click swap when "Right-Click Opens
+-- Unread" is on, keeping each button's click handler matched to its label.
 local function getFooterHints()
     local unreadFirst = db and db.minimap and db.minimap.rightClickNew;
     local hints = {
-        {L["Right-Click"], unreadFirst and L["Show Unread"] or L["Tools"]},
-        {L["Shift + Right-Click"], unreadFirst and L["Tools"] or L["Show Unread"]},
-        {L["Shift + Middle-Click"], L["Options"]},
+        {
+            L["Right-Click"],
+            unreadFirst and L["Show Unread"] or L["Tools"],
+            unreadFirst and openUnreadFromMenu or openToolsFromMenu,
+        },
+        {
+            L["Shift + Right-Click"],
+            unreadFirst and L["Tools"] or L["Show Unread"],
+            unreadFirst and openToolsFromMenu or openUnreadFromMenu,
+        },
+        {
+            L["Shift + Middle-Click"],
+            L["Options"],
+            openOptionsFromMenu,
+        },
     };
     return hints;
 end
@@ -761,16 +793,62 @@ end
 local function createFooter(parent)
     local footer = CreateFrame("Frame", "WIM3MenuFooter", parent);
     footer.rows = {};
-    footer.rowHeight = 14;
+    footer.rowHeight = 20;
+    footer.gap = FOOTER_GAP;
+
+    -- Subtle divider centered in the gap above the action buttons
+    footer.divider = footer:CreateTexture(nil, "ARTWORK");
+    utils.compat.SetColorTexture(footer.divider, 1, 1, 1, 0.16);
+    footer.divider:SetPoint("BOTTOMLEFT", footer, "TOPLEFT", 0, _G.math.floor(FOOTER_GAP / 2));
+    footer.divider:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 0, _G.math.floor(FOOTER_GAP / 2));
+    footer.divider:SetHeight(1);
+
     footer.SetHints = function(self, hints, skin)
+        local hlCfg = skin and skin.menu and skin.menu.item and skin.menu.item.highlight or {};
+        local hc = hlCfg.color or {1, 0.82, 0};
         for i=1, _G.math.max(#hints, #self.rows) do
             local row = self.rows[i];
             if(not row and hints[i]) then
-                row = {};
-                row.action = self:CreateFontString(nil, "OVERLAY", "ChatFontNormal");
-                row.action:SetJustifyH("LEFT");
-                row.key = self:CreateFontString(nil, "OVERLAY", "ChatFontNormal");
-                row.key:SetJustifyH("RIGHT");
+                local btn = CreateFrame("Button", "WIM3MenuFooterButton"..i, self);
+                btn:RegisterForClicks("LeftButtonUp", "RightButtonUp");
+                btn:EnableMouse(true);
+
+                local hl = btn:CreateTexture(nil, "HIGHLIGHT");
+                hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight");
+                hl:SetTexCoord(0, 1, 0, 1);
+                hl:SetAllPoints(btn);
+                btn:SetHighlightTexture(hl, "ADD");
+
+                local action = btn:CreateFontString(nil, "OVERLAY", "ChatFontNormal");
+                action:SetJustifyH("LEFT");
+                action:SetJustifyV("MIDDLE");
+                action:SetWordWrap(false);
+                action:SetPoint("LEFT", btn, "LEFT", 0, 0);
+
+                local key = btn:CreateFontString(nil, "OVERLAY", "ChatFontNormal");
+                key:SetJustifyH("RIGHT");
+                key:SetJustifyV("MIDDLE");
+                key:SetWordWrap(false);
+                key:SetPoint("RIGHT", btn, "RIGHT", 0, 0);
+
+                btn:SetScript("OnEnter", function(b)
+                    b.action:SetTextColor(unpack(HINT_ACTION_HOVER));
+                    b.key:SetTextColor(unpack(HINT_CLICK_HOVER));
+                end);
+                btn:SetScript("OnLeave", function(b)
+                    b.action:SetTextColor(unpack(HINT_ACTION_COLOR));
+                    b.key:SetTextColor(unpack(HINT_CLICK_COLOR));
+                end);
+                btn:SetScript("OnClick", function(b)
+                    if (type(b._onClick) == "function") then
+                        b._onClick();
+                    end
+                end);
+
+                btn.action = action;
+                btn.key = key;
+                btn.highlight = hl;
+                row = btn;
                 self.rows[i] = row;
             end
             if(row) then
@@ -779,17 +857,21 @@ local function createFooter(parent)
                         SetWidgetFont(row.key, skin.menu.item.text);
                         SetWidgetFont(row.action, skin.menu.item.text);
                     end
+                    row.highlight:SetVertexColor(hc[1] or 1, hc[2] or 0.82, hc[3] or 0, 0.45);
                     row.action:SetTextColor(unpack(HINT_ACTION_COLOR));
                     row.key:SetTextColor(unpack(HINT_CLICK_COLOR));
                     row.key:SetText(hints[i][1]);
                     row.action:SetText(hints[i][2]);
-                    row.action:ClearAllPoints();
-                    row.action:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(i-1)*self.rowHeight);
-                    row.key:ClearAllPoints();
-                    row.key:SetPoint("TOPRIGHT", self, "TOPRIGHT", 0, -(i-1)*self.rowHeight);
-                    row.key:Show(); row.action:Show();
+                    row._onClick = hints[i][3];
+                    row:ClearAllPoints();
+                    row:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(i-1)*self.rowHeight);
+                    row:SetPoint("TOPRIGHT", self, "TOPRIGHT", 0, -(i-1)*self.rowHeight);
+                    row:SetHeight(self.rowHeight);
+                    row:Enable();
+                    row:Show();
                 else
-                    row.key:Hide(); row.action:Hide();
+                    row._onClick = nil;
+                    row:Hide();
                 end
             end
         end
@@ -801,7 +883,7 @@ local function createFooter(parent)
         for i=1, (self.count or 0) do
             local row = self.rows[i];
             width = _G.math.max(width, row.key:GetStringWidth() + row.action:GetStringWidth() + 24);
-			        end
+        end
         return width;
     end
     return footer;
@@ -935,12 +1017,13 @@ local function createGroup(title, list, maxButtons, showNone, showHeader)
 			local paddingBottom = groupMode and padding[4] or 0;
 			local totalVerticalPadding = groupMode and (paddingTop + paddingBottom + offsetTop + offsetBottom) or 0;
 			local minHeight = skin and skin.menu.minHeight or 64;
-			local marginTop = groupMode and skin and skin.menu.item.marginTop or 0;
+			local marginTop = skin and skin.menu.item.marginTop or 0;
 			local marginBottom = groupMode and skin and skin.menu.item.marginBottom or 0;
 
 			local headerHeight = group.header and (group.header:GetHeight() + (group.headerGap or 0)) or 0;
-			-- the launcher hints, when this is the last section: a blank line, then the rows.
-			local footerHeight = group.footer and (group.footer:GetHeight() + group.footer.rowHeight) or 0;
+			-- the launcher actions, when this is the last section: divider gap + action rows.
+			local footerGap = (group.footer and (group.footer.gap or FOOTER_GAP)) or 0;
+			local footerHeight = group.footer and (group.footer:GetHeight() + footerGap) or 0;
 
             group:SetHeight(_G.math.max(headerHeight + footerHeight + group.title:GetHeight() + group.buttons[1]:GetHeight()*btnCount + totalVerticalPadding + marginTop + marginBottom, minHeight ));
         end
@@ -1154,10 +1237,11 @@ local function createGroup(title, list, maxButtons, showNone, showHeader)
 
         if(self.footer) then
             local last = self.buttons[_G.math.max(1, self:GetButtonCount())];
+            local gap = self.footer.gap or FOOTER_GAP;
             self.footer:SetParent(self);
             self.footer:ClearAllPoints();
-            self.footer:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -self.footer.rowHeight);
-            self.footer:SetPoint("TOPRIGHT", last, "BOTTOMRIGHT", 0, -self.footer.rowHeight);
+            self.footer:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -gap);
+            self.footer:SetPoint("TOPRIGHT", last, "BOTTOMRIGHT", 0, -gap);
             self.footer:Show();
             maxWidth = _G.math.max(maxWidth, self.footer:GetMinimumWidth());
         end
@@ -1232,34 +1316,33 @@ local function createMenu()
 				self.footer:SetHints(getFooterHints(), skin);
 			end;
 
+            local shownGroupHeight = 0;
+            local shownGroups = 0;
             for i=1, #self.groups do
                 self.groups[i]:Refresh();
-                groupHeight = groupHeight + self.groups[i]:GetHeight();
-                groupWidth = _G.math.max(groupWidth, self.groups[i].width);
-				local top = self.groups[i]:GetTop() or 0;
-				local bottom = self.groups[i]:GetBottom() or 0;
-
-				if (top ~= 0 or bottom ~= 0) then
-					maxTop = _G.math.max(maxTop, top);
-					minBottom = _G.math.min(minBottom, bottom);
-				end;
+                if (self.groups[i]:IsShown()) then
+                    shownGroups = shownGroups + 1;
+                    shownGroupHeight = shownGroupHeight + self.groups[i]:GetHeight();
+                    groupWidth = _G.math.max(groupWidth, self.groups[i].width);
+                end
             end
-			minBottom = _G.math.min(minBottom, maxTop);
+            local padding = skin and skin.menu.padding or {0, 0, 0, 0};
+            local offsets = skin and skin.menu.edgeOffsets or {0, 0, 0, 0};
+            local offsetTop = offsets[3] or 0;
+            local offsetBottom = offsets[4] or 0;
+            if (shownGroups > 1 and skin and skin.menu.gap) then
+                local vPad = groupMode and (offsetTop + offsetBottom) or 0;
+                shownGroupHeight = shownGroupHeight + (shownGroups - 1) * (skin.menu.gap - vPad);
+            end
+            local calculatedHeight = shownGroupHeight;
 
-			groupHeight = maxTop - minBottom;
-			local calculatedHeight = groupHeight -- + (db and not db.modernTheme.menuGroups and verticalPadding or 0);
-
-			local padding = skin and skin.menu.padding or {0, 0, 0, 0};
-			local offsets = skin and skin.menu.edgeOffsets or {0, 0, 0, 0};
-			local paddingLeft = padding[1] or 0;
-			local paddingRight = padding[2] or 0;
-			local offsetLeft = offsets[1] or 0;
-			local offsetRight = offsets[2] or 0;
-			local paddingTop = not groupMode and padding[3] or 0;
-			local paddingBottom = not groupMode and padding[4] or 0;
-			local offsetTop = offsets[3] or 0;
-			local offsetBottom = offsets[4] or 0;
-			local marginBottom = not groupMode and skin and skin.menu.item.marginBottom or 0;
+            local paddingLeft = padding[1] or 0;
+            local paddingRight = padding[2] or 0;
+            local offsetLeft = offsets[1] or 0;
+            local offsetRight = offsets[2] or 0;
+            local paddingTop = not groupMode and padding[3] or 0;
+            local paddingBottom = not groupMode and padding[4] or 0;
+            local marginBottom = not groupMode and skin and skin.menu.item.marginBottom or 0;
 
             self:SetWidth(groupWidth + offsetLeft + offsetRight + paddingLeft + paddingRight);
 			if (calculatedHeight > 0) then
