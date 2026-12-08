@@ -386,6 +386,9 @@ local function createTabGroup()
                 self.childObj.widgets.close.forceShift = true;
                 self.childObj.widgets.close:Click();
             else
+                if (MarkActiveWimWindow) then
+                    MarkActiveWimWindow(self.childObj);
+                end
                 self.tabStrip:JumpToTab(self.childObj);
             end
             self:UnlockHighlight();

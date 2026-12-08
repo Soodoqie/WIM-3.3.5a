@@ -200,22 +200,24 @@ local WindowSoupBowl = {
     }
 }
 
-local lastActiveWhisperWindow = nil;
+local lastActiveWimWindow = nil;
 local manualDefaultChat = false;
 
-local function findOpenWhisperWindow()
+local function isDialogWindow(win)
+	return win and (win.type == "whisper" or win.type == "chat") and win ~= DemoWindow;
+end
+
+local function findOpenWimWindow()
 	if (WindowParent and WindowParent.animUp) then
 		return nil;
 	end
-	if (lastActiveWhisperWindow and lastActiveWhisperWindow.type == "whisper"
-		and lastActiveWhisperWindow ~= DemoWindow and lastActiveWhisperWindow:IsVisible()) then
-		return lastActiveWhisperWindow;
+	if (isDialogWindow(lastActiveWimWindow) and lastActiveWimWindow:IsVisible()) then
+		return lastActiveWimWindow;
 	end
 	local best, bestLevel = nil, -1;
 	for i = 1, #WindowSoupBowl.windows do
 		local entry = WindowSoupBowl.windows[i];
-		if (entry.inUse and entry.obj and entry.obj.type == "whisper"
-			and entry.obj ~= DemoWindow and entry.obj:IsVisible()) then
+		if (entry.inUse and isDialogWindow(entry.obj) and entry.obj:IsVisible()) then
 			local lvl = entry.obj:GetFrameLevel() or 0;
 			if (lvl >= bestLevel) then
 				best = entry.obj;
@@ -226,17 +228,55 @@ local function findOpenWhisperWindow()
 	return best;
 end
 
-local function markWhisperActive(win)
-	if (win and win.type == "whisper" and win ~= DemoWindow) then
-		lastActiveWhisperWindow = win;
-		manualDefaultChat = false;
+local function blurWimEditBox()
+	if (EditBoxInFocus) then
+		local editBox = EditBoxInFocus;
+		if (_G.ACTIVE_CHAT_EDIT_BOX == editBox) then
+			_G.ACTIVE_CHAT_EDIT_BOX = nil;
+		end
+		if (editBox.ClearFocus) then
+			editBox:ClearFocus();
+		end
+		if (EditBoxInFocus == editBox and not InCombatLockdown()) then
+			editBox:Hide();
+			editBox:Show();
+		end
 	end
 end
 
+local function fadeOutVisibleWindows()
+	if (not (db and db.winFade)) then
+		return;
+	end
+	local targetAlpha = (db.winFadeAmount or 50) / 100;
+	for i = 1, #WindowSoupBowl.windows do
+		local entry = WindowSoupBowl.windows[i];
+		local win = entry and entry.inUse and entry.obj;
+		if (win and win ~= DemoWindow and win:IsVisible()) then
+			win.delayFade = false;
+			win.delayFadeElapsed = 0;
+			if (win.fadedIn or (win:GetAlpha() or 1) > targetAlpha + 0.01) then
+				win.fadedIn = false;
+				win:fadeOut();
+			end
+		end
+	end
+end
+
+local function markActiveWimWindow(win)
+	if (isDialogWindow(win)) then
+		lastActiveWimWindow = win;
+		manualDefaultChat = false;
+	end
+end
+MarkActiveWimWindow = markActiveWimWindow;
+
 local function markManualDefaultChat()
-	if (findOpenWhisperWindow()) then
+	blurWimEditBox();
+	if (findOpenWimWindow()) then
 		manualDefaultChat = true;
 	end
+	fadeOutVisibleWindows();
 end
 
 local FadeProps = {
@@ -700,57 +740,95 @@ end
 
 -- climb up inherritance tree and find parent window recursively.
 local function getParentMessageWindow(obj)
-    if(not obj) then
+    if(not obj or type(obj) ~= "table") then
 	return nil;
     elseif(obj.isParent) then
         return obj;
     elseif(obj.parentWindow) then
 	return obj.parentWindow;
-    elseif(obj:GetName() == "UIParent") then
+    elseif(obj.GetName and obj:GetName() == "UIParent") then
         return nil;
-    else
+    elseif(obj.GetParent) then
         return getParentMessageWindow(obj:GetParent())
+    else
+        return nil;
     end
 end
 
 local function animateFade(obj, directionIn, force)
         local fadeAnimator = obj.animators.fade
-        local to = directionIn and 1 or (db.winFadeAmount / 100)
-        local from = obj:GetAlpha()
+        local to = directionIn and 1 or ((db.winFadeAmount or 50) / 100)
+        local from = obj:GetAlpha() or 1
 
         if force then
                 if fadeAnimator:IsPlaying() then
                         fadeAnimator:Stop()
                 end
+                fadeAnimator._from = to
+                fadeAnimator._to = to
                 obj:SetAlpha(to)
                 fadeAnimator.animation.fadingDiretionIn = directionIn
                 return
         end
 
+        if (not fadeAnimator._wimOnFinishedSet) then
+                fadeAnimator._wimOnFinishedSet = true
+                fadeAnimator:SetScript("OnFinished", function (animGroup)
+                        if (animGroup._to ~= nil) then
+                                obj:SetAlpha(animGroup._to)
+                        end
+                end)
+        end
+
         if fadeAnimator.animation.SetFromAlpha then
                 if fadeAnimator:IsPlaying() then
-                        local progress = fadeAnimator:GetProgress()
-                        from = fadeAnimator.animation:GetToAlpha() * progress
+                        local progress = (fadeAnimator.GetProgress and fadeAnimator:GetProgress())
+                                or (fadeAnimator.animation.GetProgress and fadeAnimator.animation:GetProgress())
+                                or 0
+                        local prevFrom = fadeAnimator._from or from
+                        local prevTo = fadeAnimator._to or to
+                        from = prevFrom + (prevTo - prevFrom) * progress
                         fadeAnimator:Stop()
+                        obj:SetAlpha(from)
                 end
+                if (_G.math.abs(to - from) < 0.005) then
+                        fadeAnimator._from = to
+                        fadeAnimator._to = to
+                        obj:SetAlpha(to)
+                        fadeAnimator.animation.fadingDiretionIn = directionIn
+                        return
+                end
+                fadeAnimator._from = from
+                fadeAnimator._to = to
                 fadeAnimator.animation:SetDuration(FadeProps.interval)
                 fadeAnimator.animation:SetFromAlpha(from)
                 fadeAnimator.animation:SetToAlpha(to)
-                fadeAnimator:SetScript("OnFinished", function ()
-                        obj:SetAlpha(to)
-                end)
                 fadeAnimator:Play()
         else
                 -- WoW 3.3.5a Alpha animation uses relative SetChange(delta)
                 if fadeAnimator:IsPlaying() then
+                        local progress = (fadeAnimator.GetProgress and fadeAnimator:GetProgress())
+                                or (fadeAnimator.animation.GetProgress and fadeAnimator.animation:GetProgress())
+                                or 0
+                        local prevFrom = fadeAnimator._from or from
+                        local prevTo = fadeAnimator._to or to
+                        from = prevFrom + (prevTo - prevFrom) * progress
                         fadeAnimator:Stop()
+                        obj:SetAlpha(from)
+                else
+                        from = obj:GetAlpha() or 1
                 end
-                from = obj:GetAlpha() or 1
+                if (_G.math.abs(to - from) < 0.005) then
+                        fadeAnimator._from = to
+                        fadeAnimator._to = to
+                        obj:SetAlpha(to)
+                        fadeAnimator.animation.fadingDiretionIn = directionIn
+                        return
+                end
+                fadeAnimator._from = from
+                fadeAnimator._to = to
                 fadeAnimator.animation:SetDuration(FadeProps.interval)
                 fadeAnimator.animation:SetChange(to - from)
-                fadeAnimator:SetScript("OnFinished", function ()
-                        obj:SetAlpha(to)
-                end)
                 fadeAnimator:Play()
         end
 
@@ -758,14 +836,17 @@ local function animateFade(obj, directionIn, force)
 end
 
 local function setWindowAsFadedIn(obj)
-	if(WIM.db.winFade and obj.tabStrip == nil) then
-                if not obj.fadedIn then
-                        obj:fadeIn()
-                        obj.delayFadeElapsed = 0;
-                        obj.delayFade = true;
-                        obj.fadedIn = true;
-                end
+	if(WIM.db.winFade) then
+		if (not obj.fadedIn or (obj:GetAlpha() or 1) < 0.99) then
+			obj:fadeIn();
+		end
+		obj.delayFadeElapsed = 0;
+		obj.delayFade = true;
+		obj.fadedIn = true;
 	else
+		obj.fadedIn = true;
+		obj.delayFade = false;
+		obj.delayFadeElapsed = 0;
 		obj:fadeIn(true);
 	end
 end
@@ -813,7 +894,7 @@ end
 
 local function MessageWindow_MovementControler_OnDragStart(self)
     local window = getParentMessageWindow(self);
-    markWhisperActive(window);
+    markActiveWimWindow(window);
     if(window and not window.isMoving) then
         window.moveLastX, window.moveLastY = _G.GetCursorPosition();
         window.isMoving = true;
@@ -858,7 +939,9 @@ local function MessageWindow_Frame_OnShow(self)
                 -- _G.DEFAULT_CHAT_FRAME:AddMessage(_G.debugstack(1))
         setWindowAsFadedIn(self);
         if(self ~= DemoWindow) then
-                markWhisperActive(self);
+                if (not manualDefaultChat) then
+                        markActiveWimWindow(self);
+                end
                 updateScrollBars(self);
                 CallModuleFunction("OnWindowShow", self);
         	for widgetName, widgetObj in pairs(self.widgets) do
@@ -895,10 +978,10 @@ local function MessageWindow_Frame_OnHide(self)
                         end
                 end
         elseif(self.type ~= "demo") then
-                if(self == lastActiveWhisperWindow) then
-                        lastActiveWhisperWindow = nil;
+                if(self == lastActiveWimWindow) then
+                        lastActiveWimWindow = nil;
                 end
-                if(not findOpenWhisperWindow()) then
+                if(not findOpenWimWindow()) then
                         manualDefaultChat = false;
                 end
                 CallModuleFunction("OnWindowHide", self);
@@ -989,36 +1072,45 @@ local function MessageWindow_Frame_OnUpdate(self, elapsed)
 		if (db.winFade and self ~= DemoWindow) then
 			self.fadeElapsed = (self.fadeElapsed or 0) + elapsed;
 
-			while (self.fadeElapsed > .1) do
-				local window = GetMouseFocus();
-				if (window) then
-					if (((window == self or window.parentWindow == self or self.isOnHyperLink or
-									self == helperFrame.attachedTo or
-									(EditBoxInFocus and EditBoxInFocus.parentWindow == self)) or
-								(window.tabStrip and window.tabStrip.selected and window.tabStrip.selected.obj == self)) and
-							(not self.fadedIn or self.delayFade)) then
-						self:fadeIn()
+			if (self.fadeElapsed >= 0.1) then
+				local dt = self.fadeElapsed;
+				self.fadeElapsed = 0;
+				local focus = GetMouseFocus();
+				local isHovered = (focus ~= nil) and (
+					focus == self
+					or focus.parentWindow == self
+					or getParentMessageWindow(focus) == self
+					or (focus.tabStrip and focus.tabStrip.selected and focus.tabStrip.selected.obj == self)
+				);
+				local isActive = isHovered
+					or self.isOnHyperLink
+					or (self == helperFrame.attachedTo)
+					or self.isMoving
+					or self.isBeingSized
+					or (EditBoxInFocus and EditBoxInFocus.parentWindow == self);
+
+				if (isActive) then
+					if (not self.fadedIn or self.delayFade) then
+						self:fadeIn();
 						self.fadedIn = true;
 						self.delayFade = false;
 						self.delayFadeElapsed = 0;
-					elseif (window ~= self and window.parentWindow ~= self and not self.isOnHyperLink and
-							(not (window.tabStrip and window.tabStrip.selected and window.tabStrip.selected.obj == self)) and
-							helperFrame.attachedTo ~= self and
-							(not EditBoxInFocus or EditBoxInFocus.parentWindow ~= self) and self.fadedIn) then
-						if (self.delayFade) then
-							self.delayFadeElapsed = (self.delayFadeElapsed or 0) + elapsed;
-							while (self.delayFadeElapsed > FadeProps.delay) do
-								self.delayFade = false;
-								self.delayFadeElapsed = 0;
-							end
-						else
-							self.fadedIn = false;
+					end
+				elseif (self.fadedIn) then
+					if (self.delayFade) then
+						self.delayFadeElapsed = (self.delayFadeElapsed or 0) + dt;
+						if (self.delayFadeElapsed >= FadeProps.delay) then
+							self.delayFade = false;
 							self.delayFadeElapsed = 0;
-							self:fadeOut()
+							self.fadedIn = false;
+							self:fadeOut();
 						end
+					else
+						self.fadedIn = false;
+						self.delayFadeElapsed = 0;
+						self:fadeOut();
 					end
 				end
-				self.fadeElapsed = 0;
 			end
 		elseif (not self.fadedIn) then
 			setWindowAsFadedIn(self);
@@ -1132,6 +1224,18 @@ local function instantiateWindow(obj)
     obj:EnableMouse(true);
     obj:SetPoint("TOPLEFT", WindowParent, "BOTTOMLEFT", 25, WindowParent:GetTop()-125);
     obj:RegisterForDrag("LeftButton");
+    obj:SetScript("OnMouseDown", function(self)
+        if (self ~= DemoWindow) then
+            markActiveWimWindow(self);
+            if (self.Raise) then self:Raise(); end
+            if (not self.fadedIn or self.delayFade) then
+                self:fadeIn();
+                self.fadedIn = true;
+                self.delayFade = false;
+                self.delayFadeElapsed = 0;
+            end
+        end
+    end);
     obj:SetScript("OnDragStart", MessageWindow_MovementControler_OnDragStart);
     obj:SetScript("OnDragStop", MessageWindow_MovementControler_OnDragStop);
     obj:SetScript("OnMouseUp", MessageWindow_MovementControler_OnDragStop);
@@ -1523,6 +1627,7 @@ local function instantiateWindow(obj)
 
 	-- pass isNew to pop ruleset.
 	if(forceResult == true) then
+		markActiveWimWindow(self);
 		-- go by forceResult and ignore rules
 		if(self.tabStrip) then
 			-- if(not EditBoxInFocus) then
@@ -1552,6 +1657,9 @@ local function instantiateWindow(obj)
 	else
 		-- execute pop rules.
 		if((rules.onSend and msgDirection == "out") or (rules.onReceive and msgDirection == "in")) then
+			if (msgDirection == "out") then
+				markActiveWimWindow(self);
+			end
 			if(self.tabStrip) then
 				self:ResetAnimation();
 
@@ -2767,7 +2875,7 @@ RegisterWidgetTrigger("msg_box", "whisper,chat,w2w,demo", "OnUpdate", function(s
 
 RegisterWidgetTrigger("msg_box", "whisper,chat,w2w", "OnEditFocusGained", function(self)
                                 EditBoxInFocus = self;
-                                markWhisperActive(getParentMessageWindow(self));
+                                markActiveWimWindow(getParentMessageWindow(self));
                 end);
 RegisterWidgetTrigger("msg_box", "whisper,chat,w2w", "OnEditFocusLost", function(self)
 								_EditBoxInFocus = EditBoxInFocus -- temporary reference
@@ -2783,7 +2891,7 @@ RegisterWidgetTrigger("msg_box", "whisper,chat,w2w", "OnMouseUp", function(self,
                 end);
 RegisterWidgetTrigger("msg_box", "whisper,chat,w2w", "OnMouseDown", function(self, button)
                                 MSG_CONTEXT_MENU_EDITBOX = self;
-                                markWhisperActive(getParentMessageWindow(self));
+                                markActiveWimWindow(getParentMessageWindow(self));
                 end);
 
 RegisterWidgetTrigger("msg_box", "whisper,w2w", "OnTabPressed", function(self)
@@ -2816,9 +2924,11 @@ RegisterWidgetTrigger("msg_box", "whisper,chat,w2w", "OnKeyDown", function(self,
 	end
 end);
 
--- Enter-key focus routing: while a whisper window is open (not minimized) and
--- the user has not manually clicked the standard WoW chat, pressing Enter
--- focuses WIM's whisper input instead of Blizzard's chat box.
+-- Enter-key focus routing: while a WIM dialog window is the last active dialog
+-- (not superseded by left-clicking the open world or Blizzard's chat), pressing
+-- Enter raises/illuminates that WIM window and focuses its input box.
+-- Left-clicking WorldFrame immediately fades open WIM windows to semi-transparent
+-- and hands Enter back to Blizzard's default chat (/s).
 do
 	local function onOpenDefaultChat(text, chatFrame)
 		if (text ~= nil and text ~= "") then
@@ -2830,7 +2940,7 @@ do
 		if (manualDefaultChat or EditBoxInFocus or InCombatLockdown()) then
 			return;
 		end
-		local win = findOpenWhisperWindow();
+		local win = findOpenWimWindow();
 		if (not win or not win.widgets or not win.widgets.msg_box) then
 			return;
 		end
@@ -2848,6 +2958,12 @@ do
 		if (win.Raise) then
 			win:Raise();
 		end
+		if (not win.fadedIn or win.delayFade) then
+			win:fadeIn();
+			win.fadedIn = true;
+			win.delayFade = false;
+			win.delayFadeElapsed = 0;
+		end
 		win.widgets.msg_box:SetFocus();
 	end
 
@@ -2855,6 +2971,20 @@ do
 		_G.hooksecurefunc(_G.ChatFrameUtil, "OpenChat", onOpenDefaultChat);
 	elseif (_G.ChatFrame_OpenChat) then
 		_G.hooksecurefunc("ChatFrame_OpenChat", onOpenDefaultChat);
+	end
+
+	-- Left-clicking the open 3D world immediately unfocuses & fades open WIM
+	-- windows and releases Enter back to Blizzard's default chat (/s).
+	if (_G.WorldFrame and _G.WorldFrame.HookScript) then
+		_G.WorldFrame:HookScript("OnMouseDown", function(_, button)
+			if (button ~= "LeftButton") then
+				return;
+			end
+			if (not (db and db.enabled)) then
+				return;
+			end
+			markManualDefaultChat();
+		end);
 	end
 
 	-- Detect manual selection of Blizzard's standard chat (clicking tabs, chat frames, or editboxes).

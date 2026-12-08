@@ -608,13 +608,23 @@ local function createButton(parent)
 		if (is335a) then
 			if (not button._wim335Highlight) then
 				button._wim335Highlight = button:CreateTexture(nil, "HIGHLIGHT");
-				button:SetHighlightTexture(button._wim335Highlight, "BLEND");
+				button:SetHighlightTexture(button._wim335Highlight, "ADD");
 			end
-			local hc = skin.menu.item.highlight and skin.menu.item.highlight.color or {1, 0.82, 0};
-			utils.compat.SetColorTexture(button._wim335Highlight, hc[1] or 1, hc[2] or 0.82, hc[3] or 0, 0.22);
-			button._wim335Highlight:SetBlendMode("BLEND");
+			local hlCfg = skin.menu.item.highlight or {};
+			local hc = hlCfg.color or {1, 0.82, 0};
+			button._wim335Highlight:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight");
+			button._wim335Highlight:SetTexCoord(0, 1, 0, 1);
+			button._wim335Highlight:SetVertexColor(hc[1] or 1, hc[2] or 0.82, hc[3] or 0, 0.45);
+			button._wim335Highlight:SetBlendMode(hlCfg.blendMode or "ADD");
 			button._wim335Highlight:ClearAllPoints();
-			button._wim335Highlight:SetAllPoints(button);
+			points = hlCfg.points or {};
+			if (#points > 0) then
+				for _, point in ipairs(points) do
+					button._wim335Highlight:SetPoint(unpack(point));
+				end
+			else
+				button._wim335Highlight:SetAllPoints(button);
+			end
 		else
 			utils.skin.applyHighlightTexture(button, skin.menu.item.highlight.texture);
 			local highlight = self:GetHighlightTexture();
@@ -807,18 +817,12 @@ local function ensureNineSliceMenuPlate(host)
 	local plate = CreateFrame("Frame", nil, host);
 	plate:SetAllPoints(host);
 	plate:SetFrameLevel(host:GetFrameLevel());
-	-- Solid near-opaque interior backing so world/quest-tracker text behind the
-	-- menu never bleeds through the semi-transparent center of dropdown_menu_bg.
-	local solidBg = plate:CreateTexture(nil, "BACKGROUND", nil, -2);
-	utils.compat.SetColorTexture(solidBg, 0.035, 0.035, 0.045, 0.96);
-	solidBg:SetPoint("TOPLEFT", plate, "TOPLEFT", 5, -5);
-	solidBg:SetPoint("BOTTOMRIGHT", plate, "BOTTOMRIGHT", -5, 5);
 	local path = "Interface\\AddOns\\"..addonTocName.."\\Skins\\Modern\\dropdown_menu_bg.tga";
 	local ART = 136 / 256;
 	local MARGIN = 44 / 256;
 	local drawn = 22;
 	local function piece(l, r, t, b)
-		local tex = plate:CreateTexture(nil, "BACKGROUND", nil, 0);
+		local tex = plate:CreateTexture(nil, "BACKGROUND");
 		tex:SetTexture(path);
 		tex:SetTexCoord(l, r, t, b);
 		return tex;
