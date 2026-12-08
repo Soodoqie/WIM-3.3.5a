@@ -1024,8 +1024,16 @@ local function createGroup(title, list, maxButtons, showNone, showHeader)
 			-- the launcher actions, when this is the last section: divider gap + action rows.
 			local footerGap = (group.footer and (group.footer.gap or FOOTER_GAP)) or 0;
 			local footerHeight = group.footer and (group.footer:GetHeight() + footerGap) or 0;
+			local titleHeight = group.title:GetHeight();
+			if (not titleHeight or titleHeight <= 0) then
+				titleHeight = (skin and skin.menu and skin.menu.title and (skin.menu.title.height or skin.menu.title.font_height)) or 14;
+			end
+			local btnHeight = group.buttons[1]:GetHeight();
+			if (not btnHeight or btnHeight <= 0) then
+				btnHeight = (skin and skin.menu and skin.menu.item and skin.menu.item.height) or 20;
+			end
 
-            group:SetHeight(_G.math.max(headerHeight + footerHeight + group.title:GetHeight() + group.buttons[1]:GetHeight()*btnCount + totalVerticalPadding + marginTop + marginBottom, minHeight ));
+            group:SetHeight(_G.math.max(headerHeight + footerHeight + titleHeight + btnHeight*btnCount + totalVerticalPadding + marginTop + marginBottom, minHeight ));
         end
     end
 
@@ -1136,7 +1144,8 @@ local function createGroup(title, list, maxButtons, showNone, showHeader)
 			-- header in the title font: name in the title colour, version greyed on the right.
 			self.header:ClearAllPoints();
 			self.header:SetPoint("TOPLEFT", self, "TOPLEFT", paddingLeft + offsetLeft, -titleTop);
-			self.header:SetPoint("BOTTOMRIGHT", self, "TOPRIGHT", -(paddingRight + offsetRight), -(titleTop + titleHeight));
+			self.header:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(paddingRight + offsetRight), -titleTop);
+			self.header:SetHeight(titleHeight);
 			SetWidgetFont(self.header.name, skin.menu.title);
 			SetWidgetFont(self.header.version, skin.menu.title);
 			self.header.version:SetTextColor(.5, .5, .5);
@@ -1146,7 +1155,8 @@ local function createGroup(title, list, maxButtons, showNone, showHeader)
 		end
 		self.title:ClearAllPoints();
 		self.title:SetPoint("TOPLEFT", self, "TOPLEFT", paddingLeft + offsetLeft, -titleTop);
-		self.title:SetPoint("BOTTOMRIGHT", self, "TOPRIGHT", -(paddingRight + offsetRight), -(titleTop + titleHeight));
+		self.title:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(paddingRight + offsetRight), -titleTop);
+		self.title:SetHeight(titleHeight);
 
 
 		-- title font + color. SetWidgetFont resolves every form a skin may
