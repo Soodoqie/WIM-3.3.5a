@@ -21,6 +21,11 @@ dPrint = dPrint or function() end;
 -- Core information
 addonTocName = "WIM";
 version = "3.20.2-335a";
+VERSION = version;
+VERSION_SIG = "TSV3ujDvY3wOiRzKyq_u8Gq_c1l5CThezkB8_OLtefa6EonBdRKrciUBNzgyXunNofjxPiZFlS21qn962PMU89oZoSz0ke8FnYg_3quWp01DkzCrVBY4cbRIsBNEArBkqWoUVUDo2lw0Ao76lAJDly6qg9AAAoNieCp4EcR6NL0";
+GITHUB_URL = "https://github.com/Soodoqie/WIM-3.3.5a/releases/latest";
+RELEASES_URL = GITHUB_URL;
+TELEGRAM_URL = "https://t.me/sodooqie";
 beta = false; -- flags current version as beta.
 
 -- The version as shown to players. A copy run straight from the repository still
@@ -49,6 +54,7 @@ db_defaults = {
     showToolTips = true,
     modules = {},
     messageFormat = "Default",
+    versionCheck = {},
 };
 
 -- WIM.env is an evironmental reference for the current instance of WIM.

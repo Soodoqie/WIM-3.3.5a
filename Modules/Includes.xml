@@ -2,6 +2,7 @@
 ..\FrameXML\UI.xsd">
 
     <Script file="BuildInfo.lua"/>
+    <Script file="VersionCheck.lua"/>
     <Script file="PlayerCache.lua"/>
     <Script file="WhisperEngine.lua"/>
     <Script file="ChatEngine.lua"/>
