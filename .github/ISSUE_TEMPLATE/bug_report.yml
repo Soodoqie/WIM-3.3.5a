@@ -13,7 +13,7 @@ body:
     id: wim-version
     attributes:
       label: Версия WIM / WIM Version
-      placeholder: "3.20.1-335a"
+      placeholder: "3.20.2-335a"
     validations:
       required: true
 

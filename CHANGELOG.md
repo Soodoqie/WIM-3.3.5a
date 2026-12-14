@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.20.2-335a (2026-12-14)
+
+### Upstream Sync (WIM 3.20.2)
+- **ShortcutBar (`229faddb`):** Extended the Say / Yell / Emote (`S`/`Y`/`E`) output toggle button to classic (`schema_version = 1`) skins in addition to `WIM Modern`.
+- **Questie Link Compatibility (`763601a9`):** Added `WIM.utils.compat.Questie_OnHyperlinkClick` and wired it into `chat_display`'s `OnHyperlinkClick` handler so Shift-clicking `questie:<questId>` links inside WIM windows relinks them into the active chat/WIM edit box (with 3.3.5a nil guards for Questie backports).
+- Updated build hash (`a8aea08`) and version metadata to `3.20.2-335a`.
+
 ## v3.20.1-335a (2026-12-08)
 
 ### WoW 3.3.5a Port & Compatibility

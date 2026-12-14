@@ -5,9 +5,9 @@
 
 ## Title: WIM
 ## Author: Pazza (Bronzebeard), (Updated by Sylvanaar/MysticalOS/Humfras; 3.3.5a port by Soodoqie)
-## Version: 3.20.1-335a
+## Version: 3.20.2-335a
 ## Notes: Give whispers an instant messenger feel. (WoW 3.3.5a port by Soodoqie)
-## Notes-ruRU: Удобные окна шёпота и чата в современном стиле (порт WIM 3.20.1 для WoW 3.3.5a от Soodoqie).
+## Notes-ruRU: Удобные окна шёпота и чата в современном стиле (порт WIM 3.20.2 для WoW 3.3.5a от Soodoqie).
 ## X-Website: https://github.com/Soodoqie/WIM-3.3.5a
 ## Notes-esES: Dale a los susurros una sensación de mensajería instantánea.
 ## Notes-esMX: Dale a los susurros una sensación de mensajería instantánea.

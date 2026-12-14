@@ -240,7 +240,7 @@ WIM.AddLocale("enUS", {
     ["History"] = true,
     ["Messages"] = true,
     ["%d |4Message:Messages;"] = true,
-    ["WIM 3.20.1 - WoW 3.3.5a Port"] = true,
+    ["WIM 3.20.2 - WoW 3.3.5a Port"] = true,
     ["Adapted for WoW 3.3.5a (WotLK) by Soodoqie: Modern & Compact UI, W2W typing indicator, Enter focus routing, ElvUI compatibility, and ruRU localization. Click any button below to copy the link (Ctrl+C)."] = true,
     ["Report Bug (GitHub)"] = true,
     ["Telegram (@sodooqie)"] = true,

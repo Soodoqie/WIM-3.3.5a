@@ -1,6 +1,6 @@
-# WIM (WoW Instant Messenger) — порт 3.20.1 для WoW 3.3.5a
+# WIM (WoW Instant Messenger) — порт 3.20.2 для WoW 3.3.5a
 
-Бэкпорт актуального **WIM 3.20.1** (Retail / Classic) на клиент **World of Warcraft 3.3.5a (WotLK, `Interface: 30300`, Lua 5.1)** с сохранённым современным интерфейсом **WIM Modern** и **WIM Modern - Compact**, полным исправлением русской локализации и защитой от taint.
+Бэкпорт актуального **WIM 3.20.2** (Retail / Classic) на клиент **World of Warcraft 3.3.5a (WotLK, `Interface: 30300`, Lua 5.1)** с сохранённым современным интерфейсом **WIM Modern** и **WIM Modern - Compact**, полным исправлением русской локализации и защитой от taint.
 
 - **Релизы (скачать готовый архив):** [Releases](https://github.com/Soodoqie/WIM-3.3.5a/releases/latest)
 - **Сообщить о баге:** [New Bug Report](https://github.com/Soodoqie/WIM-3.3.5a/issues/new?template=bug_report.yml)
@@ -32,7 +32,7 @@
 
 ## Установка
 
-1. Скачайте последний архив **`WIM-v3.20.1-335a.zip`** на странице [Releases](https://github.com/Soodoqie/WIM-3.3.5a/releases/latest).
+1. Скачайте последний архив **`WIM-v3.20.2-335a.zip`** на странице [Releases](https://github.com/Soodoqie/WIM-3.3.5a/releases/latest).
 2. Распакуйте папку `WIM` в каталог `Interface/AddOns/` вашего клиента WoW 3.3.5a (итоговый путь: `Interface/AddOns/WIM/WIM.toc`).
 3. Перезапустите игру (или выполните `/reload`, если аддон обновляется поверх уже установленного).
 

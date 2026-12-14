@@ -1,5 +1,5 @@
 -- File: Compat335.lua
--- Description: WoW 3.3.5a (Lua 5.1 / Interface 30300) compatibility layer for WIM 3.20.1.
+-- Description: WoW 3.3.5a (Lua 5.1 / Interface 30300) compatibility layer for WIM 3.20.2.
 -- Scoped cleanly inside WIM without modifying Blizzard frame metatables or polluting globals.
 
 local WIM = WIM;

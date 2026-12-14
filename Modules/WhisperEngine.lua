@@ -1245,7 +1245,7 @@ do
 		local tbl = win and getW2WTable(win);
 		local proto = tbl and tbl.protocol or 1;
 		if (proto == 2) then
-			local ver = (version or "3.20.1")..":0";
+			local ver = (version or "3.20.2")..":0";
 			sendAddonPacket(target, "!2:"..(forceResponse and "1" or "0")..","..ver..",1");
 		else
 			sendAddonPacket(target, "!SERVICES:Typing");

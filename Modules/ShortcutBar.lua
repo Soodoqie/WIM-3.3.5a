@@ -492,19 +492,20 @@ RegisterShortcut("ignore", L["Ignore Player"], {
 });
 
 -- Say output toggle: a letter in the outgoing chat type's color,
--- shown on the say window while the Modern skin is active.
+-- shown on the say window.
 local SAY_LABELS = { SAY = "S", YELL = "Y", EMOTE = "E" };
 local SAY_NAMES = { SAY = _G.SAY, YELL = _G.YELL, EMOTE = _G.EMOTE };
 
 local function sayOutputAllowed(obj)
-	local skin = GetSelectedSkin();
-	return (obj and obj.chatType == "say" and skin and skin.schema_version == 2)
+	return (obj and obj.chatType == "say")
 		and true or false;
 end
 
 local function paintSayOutput(button)
-	if(not button.wimText) then
+	if(button.icon) then
 		button.icon:Hide();
+	end
+	if(not button.wimText) then
 		button.wimText = button:CreateFontString(nil, "OVERLAY",
 			"GameFontNormalLarge");
 		button.wimText:SetPoint("CENTER");

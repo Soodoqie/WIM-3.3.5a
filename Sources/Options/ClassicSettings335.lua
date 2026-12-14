@@ -1091,7 +1091,7 @@ local function ensureBugReportHolder()
 
         local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge");
         title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -2);
-        title:SetText(L["WIM 3.20.1 - WoW 3.3.5a Port"]);
+        title:SetText(L["WIM 3.20.2 - WoW 3.3.5a Port"]);
 
         local body = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall");
         body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5);

@@ -20,7 +20,7 @@ dPrint = dPrint or function() end;
 
 -- Core information
 addonTocName = "WIM";
-version = "3.20.1-335a";
+version = "3.20.2-335a";
 beta = false; -- flags current version as beta.
 
 -- The version as shown to players. A copy run straight from the repository still
