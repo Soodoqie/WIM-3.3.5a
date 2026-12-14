@@ -138,7 +138,7 @@
     <text x="26" y="132"><tspan class="tPfx">[OK] </tspan><tspan class="tDim">modules: W2W v1/v2 typing · PlayerCache (1h/7d) · all-channel History</tspan></text>
   </g>
   <g clip-path="url(#lclip4)">
-    <text x="26" y="156"><tspan class="tPfx">$ </tspan><tspan class="tDim">status -&gt; ZERO_TAINT · hooksecurefunc active · 79/79 Lupa checks</tspan></text>
+    <text x="26" y="156"><tspan class="tPfx">$ </tspan><tspan class="tDim">status -&gt; ZERO_TAINT · hooksecurefunc active · 82/82 Lupa checks</tspan></text>
   </g>
 
   <!-- Blinking prompt cursor on bottom-right -->

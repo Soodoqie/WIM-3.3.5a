@@ -10,7 +10,9 @@ local math = math;
 local debugstack = debugstack;
 local type = type;
 local unpack = unpack;
+local getmetatable = getmetatable;
 local setmetatable = setmetatable;
+local rawget = rawget;
 local CreateFrame = CreateFrame;
 local pcall = pcall;
 -- Shared with the rest of the addon, so each file need not carry its
@@ -298,14 +300,28 @@ local fontPaths = {
 	"root.menu.button.font",
 };
 
+local function createsIndexCycle(src, dest)
+        local cur = src;
+        local depth = 0;
+        while (type(cur) == "table" and depth < 32) do
+                if (cur == dest) then
+                        return true;
+                end
+                local mt = getmetatable(cur);
+                cur = (type(mt) == "table") and mt.__index or nil;
+                depth = depth + 1;
+        end
+        return false;
+end
+
 local function linkSkinTable(src, dest)
-        if(type(src) == "table") then
-                if(type(dest) ~= "table") then dest = {}; end
+        if(type(src) == "table" and type(dest) == "table" and not createsIndexCycle(src, dest)) then
                 --clear current meta table if there is one.
                 setmetatable(dest, nil);
                 for k, v in pairs(src) do
-                        if(not (k == "points" and type(dest[k]) == "table") and type(v) == "table") then
-                            linkSkinTable(v, dest[k]);
+                        local destVal = rawget(dest, k);
+                        if(type(v) == "table" and type(destVal) == "table" and k ~= "points") then
+                            linkSkinTable(v, destVal);
                         end
                 end
                 --setmetatable
@@ -2546,8 +2562,10 @@ local function deleteStyleFileEntries(theTable)
 end
 
 function RegisterPrematureSkins()
-    for i=1,#prematureRegisters do
-        RegisterSkin(prematureRegisters[i]);
+    local pending = prematureRegisters;
+    prematureRegisters = {};
+    for i=1,#pending do
+        RegisterSkin(pending[i]);
     end
 end
 
@@ -2712,10 +2730,12 @@ function RegisterSkin(skinTable)
     end
 
     -- inherrit missing data from default skin.
-    linkSkinTable(SkinTable["WIM Classic"], skinTable);
+    if (SkinTable["WIM Classic"] and SkinTable["WIM Classic"] ~= skinTable) then
+        linkSkinTable(SkinTable["WIM Classic"], skinTable);
+    end
 
 	-- modern skins should inherit from the WIM Modern skin, which inherrits from the WIM Classic skin.
-	if (skinTable.schema_version == 2 and SkinTable["WIM Modern"]) then
+	if (skinTable.schema_version == 2 and skinTable.title ~= "WIM Modern" and SkinTable["WIM Modern"] and SkinTable["WIM Modern"] ~= skinTable) then
 		linkSkinTable(SkinTable["WIM Modern"], skinTable);
 	end
 

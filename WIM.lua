@@ -91,6 +91,9 @@ libs.DropDownMenu = DropDownMenu;
 
 -- called when WIM is first loaded into memory but after variables are loaded.
 local function initialize()
+    if(isInitialized) then
+        return;
+    end
     --load cached information from the WIM3_Cache saved variable.
 	env.cache[env.realm] = env.cache[env.realm] or {};
     env.cache[env.realm][env.character] = env.cache[env.realm][env.character] or {};
@@ -562,6 +565,11 @@ function WIM:CoreEventHandler(event, ...)
 end
 
 function WIM:VARIABLES_LOADED()
+    if(isInitialized) then
+        workerFrame:UnregisterEvent("VARIABLES_LOADED");
+        return;
+    end
+    workerFrame:UnregisterEvent("VARIABLES_LOADED");
     -- Debug capture. Restored before anything else so that the login-time
     -- dPrint calls -- module OnEnable, PLAYER_ENTERING_WORLD, the first chat
     -- message -- are recorded on a session where debugging was left on, instead
