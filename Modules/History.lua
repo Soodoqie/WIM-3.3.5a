@@ -253,6 +253,7 @@ local ViewTypes = {};
 
 local ChannelCache = {};
 local CensoredCache = {};
+local HistoryViewer;
 
 local function clearTmpTable()
     for key, _ in pairs(tmpTable) do
@@ -804,6 +805,33 @@ local ChatHistory = CreateModule("HistoryChat");
 -- synonymous functions
 ChatHistory.OnWindowDestroyed = History.OnWindowDestroyed;
 
+local CHAT_HISTORY_EVENTS = {
+    "CHAT_MSG_GUILD",
+    "CHAT_MSG_OFFICER",
+    "CHAT_MSG_PARTY",
+    "CHAT_MSG_PARTY_LEADER",
+    "CHAT_MSG_RAID",
+    "CHAT_MSG_RAID_LEADER",
+    "CHAT_MSG_RAID_WARNING",
+    "CHAT_MSG_BATTLEGROUND",
+    "CHAT_MSG_BATTLEGROUND_LEADER",
+    "CHAT_MSG_SAY",
+    "CHAT_MSG_YELL",
+    "CHAT_MSG_EMOTE",
+    "CHAT_MSG_TEXT_EMOTE",
+    "CHAT_MSG_CHANNEL",
+};
+if (not utils.compat.is335a) then
+    table.insert(CHAT_HISTORY_EVENTS, "CHAT_MSG_INSTANCE_CHAT");
+    table.insert(CHAT_HISTORY_EVENTS, "CHAT_MSG_INSTANCE_CHAT_LEADER");
+end
+
+local CHAT_HISTORY_EVENT_SET = {};
+for i = 1, #CHAT_HISTORY_EVENTS do
+    CHAT_HISTORY_EVENT_SET[CHAT_HISTORY_EVENTS[i]] = true;
+end
+
+local lastChatRecordKey = {};
 
 function ChatHistory:OnEnableWIM()
     -- clean up history if asked to.
@@ -814,6 +842,9 @@ end
 
 function ChatHistory:OnEnable()
     RegisterWidget("history", createWidget);
+    for i = 1, #CHAT_HISTORY_EVENTS do
+        self:RegisterEvent(CHAT_HISTORY_EVENTS[i]);
+    end
     for widget in Widgets("history") do
         local win = widget.parentWindow;
         if(win) then
@@ -838,94 +869,135 @@ function ChatHistory:OnDisable()
 end
 
 
-local function recordChannelChat(recordAs, ChannelType, ...)
+local function recordChannelChat(recordAs, ChannelType, channelNumber, ...)
     local msg, from = ...;
-    local db = db.history.whispers;
-    local win = windows.active.chat[recordAs];
-    if(win) then
-        win.widgets.history:SetHistory(true);
+    if (type(msg) ~= "string" or msg == "") then
+        return;
+    end
+    from = (type(from) == "string" and from ~= "") and utils.compat.Ambiguate(from, "none") or "";
+    local ts = select(29, ...) or _G.time();
+    local lineID = select(11, ...);
 
-        local history = getPlayerHistoryTable(recordAs);
-        history.info.chat = true;
-        history.info.channelNumber = channelNumber;
-        local record = cacheIfCensored({
-            event = ChannelType,
-            channelName = recordAs,
-            type = 2, -- chat
-            from = from,
-            msg = msg,
-            time = select(29, ...) or _G.time();
-        }, ...);
-        table.insert(history, record);
-        -- Blob archive: this conversation now differs from its archived copy.
-        MarkHistoryDirty(env.realm, env.character, recordAs);
-        if(WIM.db.history.maxPer) then
-            pruneHistory(history, WIM.db.history.maxCount);
+    -- Guard against duplicate recording when both ChatEngine and direct events observe the same message.
+    local prev = lastChatRecordKey[recordAs];
+    if (prev) then
+        if (lineID and lineID ~= 0 and prev.lineID == lineID and prev.event == ChannelType) then
+            return;
+        elseif (prev.event == ChannelType and prev.from == from and prev.msg == msg and prev.time == ts and (not lineID or lineID == 0)) then
+            return;
         end
+    end
+    lastChatRecordKey[recordAs] = { lineID = lineID, event = ChannelType, from = from, msg = msg, time = ts };
+
+    local win = windows.active.chat[recordAs];
+    if (win and win.widgets and win.widgets.history) then
+        win.widgets.history:SetHistory(true);
+    end
+
+    local isNewConvo = not (history[env.realm] and history[env.realm][env.character] and history[env.realm][env.character][recordAs]);
+    local convoHistory = getPlayerHistoryTable(recordAs);
+    convoHistory.info.chat = true;
+    if (channelNumber) then
+        convoHistory.info.channelNumber = channelNumber;
+    end
+    local record = cacheIfCensored({
+        event = ChannelType,
+        channelName = recordAs,
+        channelNumber = channelNumber,
+        type = 2, -- chat
+        from = from,
+        msg = msg,
+        time = ts,
+    }, ...);
+    table.insert(convoHistory, record);
+    -- Blob archive: this conversation now differs from its archived copy.
+    MarkHistoryDirty(env.realm, env.character, recordAs);
+    if(WIM.db.history.maxPer) then
+        pruneHistory(convoHistory, WIM.db.history.maxCount);
+    end
+
+    -- If the History Viewer is already open and this is a newly created chat convo, refresh its user list without interrupting the active view.
+    if (isNewConvo and HistoryViewer and HistoryViewer:IsShown()) then
+        HistoryViewer.UpdateUserList(true);
     end
 end
 
-
-function ChatHistory:PostEvent_ChatMessage(event, ...)
-    local arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11 = ...;
-
-	-- check if secret value (12.00.00 + Secret Tools)
-	if IsSecretValue(arg1) then
+local function handleChatHistoryEvent(event, ...)
+    if (not db or not db.enabled or not db.history or not db.history.chat) then
+        return;
+    end
+    if (not modules.HistoryChat or not modules.HistoryChat.enabled) then
+        return;
+    end
+    if (db.modules and db.modules.HistoryChat and db.modules.HistoryChat.enabled == false) then
         return;
     end
 
-    event = event:gsub("CHAT_MSG_", "");
-    if(event == "CLUB_MESSAGE_ADDED") then
-        -- Community (Club) chat is not recorded, because it cannot be.
-        -- The client delivers club message content as a protected-string
-        -- token ("|Kn6|k" and similar), resolved at display time inside
-        -- the client's text engine against a session-scoped lookup that
-        -- Lua cannot read. The plaintext never passes through Lua: not in
-        -- the event payload, not in C_Club.GetMessageInfo, not in the
-        -- widgets. The only bytes available to store are the token, and a
-        -- stored token displays as "Unknown" in every later session.
+    local arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9 = ...;
+
+    -- check if secret value (12.00.00 + Secret Tools)
+    if (IsSecretValue(arg1) or HasAnySecretValues(...)) then
         return;
-    elseif(event == "CHANNEL") then
-        local recordAs;
+    end
+
+    local shortEvent = event:gsub("^CHAT_MSG_", "");
+    if(shortEvent == "CLUB_MESSAGE_ADDED") then
+        -- Community (Club) chat is not recorded, because it cannot be.
+        return;
+    elseif(shortEvent == "CHANNEL") then
         local isWorld = arg7 and arg7 > 0;
-        local chatType = isWorld and "world" or "custom";
-        local channelName = GetChannelSettingsKey(arg9);
+        local channelName = (GetChannelSettingsKeyByChannelNumber and GetChannelSettingsKeyByChannelNumber(arg8))
+            or (GetChannelSettingsKey and GetChannelSettingsKey(arg9))
+            or arg9;
         local channelNumber = arg8;
-        recordAs = channelName;
-        if(recordAs and ((isWorld and db.history.chat.world) or (not isWorld and db.history.chat.custom))) then
-            local noHistory = db.chat[isWorld and "world" or "custom"].channelSettings[channelName] and db.chat[isWorld and "world" or "custom"].channelSettings[channelName].noHistory;
-            if(not noHistory) then
-                recordChannelChat(recordAs, event, ...);
+        if(channelName and channelName ~= "" and ((isWorld and db.history.chat.world) or (not isWorld and db.history.chat.custom))) then
+            local chatBucket = db.chat and db.chat[isWorld and "world" or "custom"];
+            local chSettings = chatBucket and chatBucket.channelSettings and chatBucket.channelSettings[channelName];
+            if(not (chSettings and chSettings.noHistory)) then
+                recordChannelChat(channelName, shortEvent, channelNumber, ...);
             end
         end
     else
         local recordAs;
-        local chatType;
 
-        if(event == "GUILD" and db.history.chat.guild) then
+        if(shortEvent == "GUILD" and db.history.chat.guild) then
             recordAs = _G.GUILD;
-            chatType = "guild";
-        elseif(event == "OFFICER" and db.history.chat.officer) then
+        elseif(shortEvent == "OFFICER" and db.history.chat.officer) then
             recordAs = _G.GUILD_RANK1_DESC;
-            chatType = "officer";
-        elseif((event == "PARTY" or event == "PARTY_LEADER") and db.history.chat.party) then
+        elseif((shortEvent == "PARTY" or shortEvent == "PARTY_LEADER") and db.history.chat.party) then
             recordAs = _G.PARTY;
-            chatType = "party";
-        elseif((event == "RAID" or event == "RAID_LEADER" or event == "RAID_WARNING") and db.history.chat.raid) then
+        elseif((shortEvent == "RAID" or shortEvent == "RAID_LEADER" or shortEvent == "RAID_WARNING") and db.history.chat.raid) then
             recordAs = _G.RAID;
-            chatType = "raid";
-        elseif((event == "INSTANCE_CHAT" or event == "INSTANCE_CHAT_LEADER" or event == "BATTLEGROUND" or event == "BATTLEGROUND_LEADER") and db.history.chat.battleground) then
+        elseif((shortEvent == "INSTANCE_CHAT" or shortEvent == "INSTANCE_CHAT_LEADER" or shortEvent == "BATTLEGROUND" or shortEvent == "BATTLEGROUND_LEADER") and db.history.chat.battleground) then
             recordAs = utils.compat.GetBattlegroundLabel();
-            chatType = "battleground";
-        elseif((event == "SAY" or event == "EMOTE" or event == "TEXT_EMOTE") and db.history.chat.say) then
+        elseif((shortEvent == "SAY" or shortEvent == "YELL" or shortEvent == "EMOTE" or shortEvent == "TEXT_EMOTE") and db.history.chat.say) then
             recordAs = _G.SAY;
-            chatType = "say";
         end
 
         if(recordAs) then
-            recordChannelChat(recordAs, event, ...);
+            recordChannelChat(recordAs, shortEvent, nil, ...);
         end
     end
+end
+
+for i = 1, #CHAT_HISTORY_EVENTS do
+    local ev = CHAT_HISTORY_EVENTS[i];
+    ChatHistory[ev] = function(self, ...)
+        local ignore, block = (IgnoreOrBlockEvent or function() end)(ev, ...);
+        if (ignore or block) then
+            return;
+        end
+        handleChatHistoryEvent(ev, ...);
+    end;
+end
+
+function ChatHistory:PostEvent_ChatMessage(event, ...)
+    -- Direct CHAT_MSG_* listeners already handle standard chat events even when WIM chat windows are disabled;
+    -- only fall through here for non-standard events (or if somehow missed).
+    if (CHAT_HISTORY_EVENT_SET[event]) then
+        return;
+    end
+    handleChatHistoryEvent(event, ...);
 end
 
 
@@ -3044,8 +3116,9 @@ local function createHistoryViewer()
                         -- (and the selected row's), which drive the text instead.
                         -- Known classes win over that, like the chat itself.
                         color = gmTag == "*" and constants.classes[L["Game Master"]].color or historyNameColor(user);
-                        if(string.match(original, "^*")) then
-							local _, fontSize = self.text:GetFont();
+                        if(string.match(original, "^%*")) then
+                            local _, fontSize = self.text:GetFont();
+                            fontSize = math.floor((fontSize or 12) + 0.5);
                             extra = " |TInterface\\AddOns\\WIM\\Skins\\Default\\minimap.blp:"..fontSize..":"..fontSize.."|t";
                             color = "fff569";
 						elseif (isBNConvoKey(user)) then
@@ -3775,7 +3848,7 @@ local function createHistoryViewer()
         end);
     end
 
-    win.UpdateUserList = function(self)
+    win.UpdateUserList = function(keepSelection)
         for i=1, #win.USERLIST do
             win.USERLIST[i] = nil;
         end
@@ -3885,6 +3958,9 @@ local function createHistoryViewer()
         end
         win.nav.userList.scroll:Hide();
         win.nav.userList.scroll:Show();
+        if (keepSelection == true and win.CONVO and win.CONVO ~= "") then
+            return;
+        end
         -- A list holding only the marker is empty for selection purposes;
         -- the marker is always last, so marker-only means it is first.
         if(#win.USERLIST > 0 and win.USERLIST[1] ~= FILTERED_USER_MARKER) then
@@ -4155,9 +4231,6 @@ local function createHistoryViewer()
     return win;
 end
 
-
-local HistoryViewer;
-
 -- The viewer lives in UISpecialFrames so ESC closes it. The Settings
 -- panel runs CloseAllWindows() on its transitions and takes the viewer
 -- with it. That is the standard behavior for every ESC-closable frame,
@@ -4307,8 +4380,9 @@ table.insert(ViewTypes, {
                 color = db.displayColors[msg.inbound and (bn and "BNwispIn" or "wispIn") or (bn and "BNwispOut" or "wispOut")];
                 nextColor.r, nextColor.g, nextColor.b = color.r, color.g, color.b;
             elseif(msg.type == 2) then
-                if(msg.event == CHANNEL) then
-                    color = _G.ChatTypeInfo["CHANNEL"..msg.channelNumber];
+                if(msg.event == "CHANNEL") then
+                    local chNum = msg.channelNumber or (msg.channelName and ChannelCache[msg.channelName]);
+                    color = (chNum and _G.ChatTypeInfo["CHANNEL"..chNum]) or _G.ChatTypeInfo["CHANNEL"];
                 else
                     color = _G.ChatTypeInfo[msg.event];
                 end
@@ -4367,8 +4441,9 @@ table.insert(ViewTypes, {
                         color = db.displayColors[msg.inbound and (bn and "BNwispIn" or "wispIn") or (bn and "BNwispOut" or "wispOut")];
                         nextColor.r, nextColor.g, nextColor.b = color.r, color.g, color.b;
                     elseif(msg.type == 2) then
-                        if(msg.event == CHANNEL) then
-                            color = _G.ChatTypeInfo["CHANNEL"..msg.channelNumber];
+                        if(msg.event == "CHANNEL") then
+                            local chNum = msg.channelNumber or (msg.channelName and ChannelCache[msg.channelName]);
+                            color = (chNum and _G.ChatTypeInfo["CHANNEL"..chNum]) or _G.ChatTypeInfo["CHANNEL"];
                         else
                             color = _G.ChatTypeInfo[msg.event];
                         end
@@ -4403,8 +4478,9 @@ table.insert(ViewTypes, {
                         color = db.displayColors[msg.inbound and (bn and "BNwispIn" or "wispIn") or (bn and "BNwispOut" or "wispOut")];
                         nextColor.r, nextColor.g, nextColor.b = color.r, color.g, color.b;
                     elseif(msg.type == 2) then
-                        if(msg.event == CHANNEL) then
-                            color = _G.ChatTypeInfo["CHANNEL"..msg.channelNumber];
+                        if(msg.event == "CHANNEL") then
+                            local chNum = msg.channelNumber or (msg.channelName and ChannelCache[msg.channelName]);
+                            color = (chNum and _G.ChatTypeInfo["CHANNEL"..chNum]) or _G.ChatTypeInfo["CHANNEL"];
                         else
                             color = _G.ChatTypeInfo[msg.event];
                         end
