@@ -289,6 +289,30 @@ local function getWhisperWindowByUser(user, isBN, bnID, fromEvent)
         Windows[safeName(user)] = CreateWhisperWindow(user, function(win)
 			win.isBN = nil;
 			win.bn = win.bn or {};
+
+			-- check cached player info.
+			if (modules.PlayerCache) then
+				local info = modules.PlayerCache:GetPlayerInfo(user);
+				if (info) then
+					modules.PlayerCache:TouchMajor(user);
+					local resolvedClass = info.class and constants.classes.GetClassByTag(info.class);
+					if (resolvedClass and resolvedClass ~= "") then
+						win.class = resolvedClass;
+					end
+					if (info.level and info.level ~= "" and info.level ~= 0) then
+						win.level = info.level;
+					end
+					if (info.race and info.race ~= "") then
+						win.race = info.race;
+					end
+					if (info.guild and info.guild ~= "") then
+						win.guild = info.guild;
+					end
+					win:UpdateIcon();
+					win:UpdateCharDetails();
+				end
+			end
+
 			if(db.whoLookups or lists.gm[safeName(user)]) then
 				win:SendWho(); -- send who request
 			end
@@ -660,6 +684,32 @@ local function learnFromGUID(win, guid)
         Race = race or win.race,
         Zone = win.location
     });
+end
+
+-- Player info was cached, if there's a window for that player, update it with the new info.
+function WhisperEngine:OnPlayerInfoCached(player, info)
+	if (not player or not info) then return; end
+	local obj = Windows[safeName(player)];
+	if (obj and obj.type == "whisper") then
+		if (modules.PlayerCache) then
+			modules.PlayerCache:TouchMajor(player);
+		end
+		local resolvedClass = info.class and constants.classes.GetClassByTag(info.class);
+		if (resolvedClass and resolvedClass ~= "") then
+			obj.class = resolvedClass;
+		end
+		if (info.level and info.level ~= "" and info.level ~= 0) then
+			obj.level = info.level;
+		end
+		if (info.race and info.race ~= "") then
+			obj.race = info.race;
+		end
+		if (info.guild and info.guild ~= "") then
+			obj.guild = info.guild;
+		end
+		obj:UpdateIcon();
+		obj:UpdateCharDetails();
+	end
 end
 
 function WhisperEngine:CHAT_MSG_WHISPER(...)
